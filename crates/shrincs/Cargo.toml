@@ -1,0 +1,17 @@
+[package]
+name = "bdk_shrincs"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85.0"
+license = "MIT OR Apache-2.0"
+description = "SHRINCS: a compact hash-based post-quantum signature scheme (draft BIP), for bdk_wallet"
+repository = "https://github.com/bitcoindevkit/bdk_wallet"
+keywords = ["bitcoin", "post-quantum", "signature", "hash-based", "shrincs"]
+readme = "README.md"
+
+[dependencies]
+hashes = { package = "bitcoin_hashes", version = "0.14", default-features = false }
+
+[features]
+default = ["std"]
+std = ["hashes/std"]
