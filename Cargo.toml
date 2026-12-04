@@ -22,6 +22,7 @@ unexpected_cfgs = { level = "warn", check-cfg = ['cfg(coverage_nightly)', 'cfg(b
 [dependencies]
 bdk_chain = { version = "0.23.3", features = ["miniscript", "serde"], default-features = false }
 bdk_tx = { version = "0.2.0", default-features = false, optional = true }
+bdk_shrincs = { path = "crates/shrincs", version = "0.1.0", default-features = false }
 bitcoin = { version = "0.32.8", features = ["serde", "base64"], default-features = false }
 miniscript = { version = "12.3.8", features = ["serde"], default-features = false }
 rand_core = { version = "0.6.4" }
@@ -35,7 +36,7 @@ bip39 = { version = "3.0.0", optional = true }
 
 [features]
 default = ["std"]
-std = ["bitcoin/std", "bitcoin/rand-std", "miniscript/std", "bdk_chain/std", "bdk_tx?/std"]
+std = ["bitcoin/std", "bitcoin/rand-std", "miniscript/std", "bdk_chain/std", "bdk_tx?/std", "bdk_shrincs/std"]
 compiler = ["miniscript/compiler"]
 all-keys = ["keys-bip39"]
 keys-bip39 = ["bip39"]
@@ -85,6 +86,9 @@ name = "esplora_blocking"
 name = "bitcoind_rpc"
 
 [[example]]
+name = "shrincs"
+
+[[example]]
 name = "psbt"
 required-features = ["bdk-tx"]
 
@@ -92,3 +96,12 @@ required-features = ["bdk-tx"]
 name = "replace_by_fee"
 required-features = ["bdk-tx"]
 
+
+[workspace]
+members = [".", "crates/shrincs"]
+
+# SHRINCS support needs descriptor-level support for tapscript leaf version 0xc2, which lives in a
+# fork of rust-miniscript 12.x (branch `shrincs`). The patch applies to the whole dependency graph,
+# so `bdk_chain` and `bdk_tx` see the same `miniscript` types.
+[patch.crates-io]
+miniscript = { path = "../rust-miniscript" }

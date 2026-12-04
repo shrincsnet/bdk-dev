@@ -1561,10 +1561,7 @@ impl Wallet {
                             .cloned()
                             .ok_or(BuildFeeBumpError::TransactionNotFound(outpoint.txid))?;
                         Ok(WeightedUtxo {
-                            satisfaction_weight: self
-                                .public_descriptor(keychain)
-                                .max_weight_to_satisfy()
-                                .expect("descriptor should be satisfiable"),
+                            satisfaction_weight: self.satisfaction_weight(keychain, None),
                             utxo: Utxo::Local(LocalOutput {
                                 outpoint,
                                 txout,
@@ -1740,7 +1737,11 @@ impl Wallet {
                                 .inputs
                                 .get_mut(n)
                                 .ok_or(IndexOutOfBoundsError::new(n, length))?;
-                            let original = mem::take(psbt_input);
+                            let mut original = mem::take(psbt_input);
+                            // The SHRINCS signatures are now in the witness.
+                            original
+                                .proprietary
+                                .retain(|key, _| key.prefix != crate::shrincs::PSBT_SHRINCS_PREFIX);
                             let final_script_sig =
                                 (!tmp_input.script_sig.is_empty()).then_some(tmp_input.script_sig);
                             let final_script_witness =
@@ -1779,6 +1780,49 @@ impl Wallet {
         }
 
         Ok(finalized)
+    }
+
+    /// The maximum weight of the witness and `scriptSig` needed to spend an output of `keychain`.
+    ///
+    /// `shrincs_sig_size` is the size SHRINCS signatures in taproot leaves of version `0xc2` are
+    /// assumed to have; `None` assumes the largest possible signature.
+    pub(crate) fn satisfaction_weight(
+        &self,
+        keychain: KeychainKind,
+        shrincs_sig_size: Option<usize>,
+    ) -> Weight {
+        let descriptor = self.public_descriptor(keychain);
+        match shrincs_sig_size {
+            Some(size) => descriptor.max_weight_to_satisfy_with_shrincs_sig_size(size),
+            None => descriptor.max_weight_to_satisfy(),
+        }
+        .expect("descriptor should be satisfiable")
+    }
+
+    /// The SHRINCS public keys in the descriptor of `keychain`, with the taproot leaf each one
+    /// appears in. Empty unless the descriptor has leaves of version `0xc2` with SHRINCS keys;
+    /// see the [`shrincs`](crate::shrincs) module.
+    pub fn shrincs_keys(
+        &self,
+        keychain: KeychainKind,
+    ) -> Vec<(
+        crate::shrincs::PublicKey,
+        crate::shrincs::MuxLeaf<miniscript::DescriptorPublicKey>,
+    )> {
+        let miniscript::Descriptor::Tr(tr) = self.public_descriptor(keychain) else {
+            return Vec::new();
+        };
+        tr.iter_leaves()
+            .filter_map(|(_, leaf)| leaf.as_mux())
+            .flat_map(|leaf| {
+                leaf.iter_shrincs().map(move |pk| {
+                    (
+                        crate::shrincs::PublicKey::from_bytes(pk.to_bytes()),
+                        leaf.clone(),
+                    )
+                })
+            })
+            .collect()
     }
 
     /// Return the secp256k1 context used for all signing operations.
@@ -1881,9 +1925,7 @@ impl Wallet {
                 })
                 .map(|utxo| WeightedUtxo {
                     satisfaction_weight: self
-                        .public_descriptor(utxo.keychain)
-                        .max_weight_to_satisfy()
-                        .unwrap(),
+                        .satisfaction_weight(utxo.keychain, params.shrincs_sig_size),
                     utxo: Utxo::Local(utxo),
                 })
                 .collect()

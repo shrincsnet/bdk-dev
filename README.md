@@ -111,6 +111,34 @@ println!("Next receive address: {}", address_info.address);
 Ok::<_, anyhow::Error>(())
 ```
 
+## SHRINCS post-quantum spending paths (experimental)
+
+This fork can receive to and spend from taproot outputs which have a [SHRINCS] spending path: a
+tapscript leaf of the draft leaf version `0xc2`, in which signature opcodes take keys flagged with
+a signature scheme. See the [`shrincs`] module documentation and `examples/shrincs.rs`.
+
+```text
+tr(xpub.../0/*,pk_mux(shrincs(<96 hex chars>)))                    key path, or SHRINCS alone
+tr(<unspendable>,multi_mux(2,xpub.../0/*,shrincs(<96 hex chars>))) BIP 340 and SHRINCS together
+```
+
+* The SHRINCS scheme itself is in the `bdk_shrincs` crate (`crates/shrincs`), checked against the
+  specification's test vector fingerprints.
+* Descriptor support for these leaves comes from a fork of rust-miniscript 12.x, which this
+  repository patches in through `[patch.crates-io]` in `Cargo.toml`.
+* The wallet holds no keys and no signing state. `shrincs::ShrincsSigner` signs PSBTs, taking the
+  one-time-key counter from a `shrincs::StateStore`, and falls back to stateless signatures when
+  it has no trustworthy state.
+
+**Do not use this with real funds.** SHRINCS and leaf version `0xc2` are draft proposals; no
+network enforces them, so today such a leaf can be spent by anyone who knows the script, and the
+parts the drafts leave open are filled in by this crate in ways that may not match the final
+specifications. The unstable `bdk_tx`-based `Wallet::create_psbt` does not plan spends through
+these leaves; use `Wallet::build_tx`.
+
+[SHRINCS]: https://github.com/SHRINCS/shrincs-bip
+[`shrincs`]: https://docs.rs/bdk_wallet/latest/bdk_wallet/shrincs/index.html
+
 ## Security Policy
 
 To report a security issue, please refer to the [security policy](SECURITY.md).

@@ -265,6 +265,7 @@ pub(crate) struct TxParams {
     pub(crate) bumping_fee: Option<PreviousFee>,
     pub(crate) current_height: Option<absolute::LockTime>,
     pub(crate) allow_dust: bool,
+    pub(crate) shrincs_sig_size: Option<usize>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -415,9 +416,7 @@ impl<'a, Cs> TxBuilder<'a, Cs> {
                 Ok(WeightedUtxo {
                     satisfaction_weight: self
                         .wallet
-                        .public_descriptor(output.keychain)
-                        .max_weight_to_satisfy()
-                        .expect("descriptor should be satisfiable"),
+                        .satisfaction_weight(output.keychain, self.params.shrincs_sig_size),
                     utxo: Utxo::Local(output),
                 })
             })
@@ -710,6 +709,38 @@ impl<'a, Cs> TxBuilder<'a, Cs> {
     /// of an internal keychain, otherwise it has no effect.
     pub fn change_policy(&mut self, change_policy: ChangeSpendPolicy) -> &mut Self {
         self.params.change_policy = change_policy;
+        self
+    }
+
+    /// Set the size in bytes that SHRINCS signatures, including their optional sighash type byte,
+    /// are assumed to have when estimating the weight of inputs spent through a taproot leaf of
+    /// version `0xc2` (see the [`shrincs`](crate::shrincs) module).
+    ///
+    /// By default every SHRINCS signature is assumed to be a stateless one of 5778 bytes, the
+    /// largest possible. That is always safe, but a signer on the compact stateful path produces
+    /// signatures an order of magnitude smaller, and the transaction would overpay its fee.
+    /// Ask the signer for the size of the signatures it will produce, for example with
+    /// [`ShrincsSigner::max_next_signature_size`](crate::shrincs::ShrincsSigner::max_next_signature_size)
+    /// for the number of inputs you expect, and pass it here.
+    ///
+    /// If the signatures turn out larger than `size`, the transaction is still valid but pays a
+    /// lower fee rate than requested. The value is clamped to the range of valid SHRINCS signature
+    /// sizes.
+    ///
+    /// This also applies to UTXOs already added with [`TxBuilder::add_utxo`] and to the original
+    /// inputs of a transaction being fee-bumped.
+    pub fn shrincs_signature_size(&mut self, size: usize) -> &mut Self {
+        let size = size.clamp(
+            crate::shrincs::STATEFUL_SIGNATURE_SIZE_MIN,
+            crate::shrincs::MAX_SIGNATURE_SIZE + 1,
+        );
+        self.params.shrincs_sig_size = Some(size);
+        for weighted in &mut self.params.utxos {
+            if let Utxo::Local(output) = &weighted.utxo {
+                weighted.satisfaction_weight =
+                    self.wallet.satisfaction_weight(output.keychain, Some(size));
+            }
+        }
         self
     }
 
