@@ -104,4 +104,4 @@ members = [".", "crates/shrincs"]
 # fork of rust-miniscript 12.x (branch `shrincs`). The patch applies to the whole dependency graph,
 # so `bdk_chain` and `bdk_tx` see the same `miniscript` types.
 [patch.crates-io]
-miniscript = { path = "../rust-miniscript" }
+miniscript = { git = "https://github.com/shrincsnet/rust-miniscript-dev", branch = "shrincs" }

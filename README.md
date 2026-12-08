@@ -124,8 +124,8 @@ tr(<unspendable>,multi_mux(2,xpub.../0/*,shrincs(<96 hex chars>))) BIP 340 and S
 
 * The SHRINCS scheme itself is in the `bdk_shrincs` crate (`crates/shrincs`), checked against the
   specification's test vector fingerprints.
-* Descriptor support for these leaves comes from a fork of rust-miniscript 12.x, which this
-  repository patches in through `[patch.crates-io]` in `Cargo.toml`.
+* Descriptor support for these leaves comes from a [fork of rust-miniscript] 12.x (branch
+  `shrincs`), which this repository patches in through `[patch.crates-io]` in `Cargo.toml`.
 * The wallet holds no keys and no signing state. `shrincs::ShrincsSigner` signs PSBTs, taking the
   one-time-key counter from a `shrincs::StateStore`, and falls back to stateless signatures when
   it has no trustworthy state.
@@ -136,7 +136,29 @@ parts the drafts leave open are filled in by this crate in ways that may not mat
 specifications. The unstable `bdk_tx`-based `Wallet::create_psbt` does not plan spends through
 these leaves; use `Wallet::build_tx`.
 
+### Using this branch
+
+Cargo applies `[patch]` sections of the top-level workspace only, so a project which depends on
+this branch must repeat the `miniscript` patch in its own `Cargo.toml`:
+
+```toml
+[dependencies]
+bdk_wallet = { git = "https://github.com/shrincsnet/bdk-dev", branch = "feat/shrincs" }
+
+[patch.crates-io]
+miniscript = { git = "https://github.com/shrincsnet/rust-miniscript-dev", branch = "shrincs" }
+```
+
+Without the patch the build fails, because the released `miniscript` has no `pk_mux`,
+`multi_mux` or `shrincs()` support. To try it from a checkout of this repository:
+
+```shell
+cargo run --example shrincs
+cargo test --test shrincs
+```
+
 [SHRINCS]: https://github.com/SHRINCS/shrincs-bip
+[fork of rust-miniscript]: https://github.com/shrincsnet/rust-miniscript-dev/tree/shrincs
 [`shrincs`]: https://docs.rs/bdk_wallet/latest/bdk_wallet/shrincs/index.html
 
 ## Security Policy
