@@ -233,6 +233,41 @@ impl<S: StateStore> ShrincsSigner<S> {
             + 1)
     }
 
+    /// Signs `message` with the empty context string, on the stateful path if the store has a
+    /// usable counter for the key and on the stateless path otherwise.
+    ///
+    /// Store, then sign: the counter is durably consumed before the key is used. A tree too
+    /// large to sign with is refused first, so that no counter is spent on a signature which
+    /// cannot be made.
+    pub(crate) fn sign_message(&mut self, message: &[u8]) -> Result<Vec<u8>, SignError<S::Error>> {
+        let structure = self.secret_key.structure();
+        let counter = match &mut self.store {
+            Some(store) => {
+                if structure.leaf_count().is_none_or(|n| n > self.max_leaves)
+                    && store
+                        .state(&self.public_key)
+                        .map_err(SignError::State)?
+                        .is_some_and(|state| state.usable_counter(structure).is_some())
+                {
+                    return Err(SignError::Shrincs(bdk_shrincs::Error::TreeTooLarge));
+                }
+                store
+                    .reserve(&self.public_key, structure)
+                    .map_err(SignError::State)?
+            }
+            None => None,
+        };
+        bdk_shrincs::sign_with_limit(
+            message,
+            TAPSCRIPT_CONTEXT,
+            &self.secret_key,
+            counter,
+            None,
+            self.max_leaves,
+        )
+        .map_err(SignError::Shrincs)
+    }
+
     /// Signs every input of `psbt` which has a leaf of version `0xc2` containing this signer's key.
     ///
     /// Returns the signatures added. Inputs are signed in order; if an error occurs, the
@@ -309,35 +344,7 @@ impl<S: StateStore> ShrincsSigner<S> {
                 }
             }
 
-            // Store, then sign: the counter is durably consumed before the key is used. A tree
-            // too large to sign with is refused first, so that no counter is spent on a
-            // signature which cannot be made.
-            let structure = self.secret_key.structure();
-            let counter = match &mut self.store {
-                Some(store) => {
-                    if structure.leaf_count().is_none_or(|n| n > self.max_leaves)
-                        && store
-                            .state(&self.public_key)
-                            .map_err(SignError::State)?
-                            .is_some_and(|state| state.usable_counter(structure).is_some())
-                    {
-                        return Err(SignError::Shrincs(bdk_shrincs::Error::TreeTooLarge));
-                    }
-                    store
-                        .reserve(&self.public_key, structure)
-                        .map_err(SignError::State)?
-                }
-                None => None,
-            };
-            let mut signature = bdk_shrincs::sign_with_limit(
-                message.as_ref(),
-                TAPSCRIPT_CONTEXT,
-                &self.secret_key,
-                counter,
-                None,
-                self.max_leaves,
-            )
-            .map_err(SignError::Shrincs)?;
+            let mut signature = self.sign_message(message.as_ref())?;
             let kind = bdk_shrincs::signature_kind(&signature).expect("freshly made signature");
             if sighash_type != TapSighashType::Default {
                 signature.push(sighash_type as u8);

@@ -266,6 +266,7 @@ pub(crate) struct TxParams {
     pub(crate) current_height: Option<absolute::LockTime>,
     pub(crate) allow_dust: bool,
     pub(crate) shrincs_sig_size: Option<usize>,
+    pub(crate) p2mr_ecc_spend: bool,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -414,9 +415,11 @@ impl<'a, Cs> TxBuilder<'a, Cs> {
                     .cloned()
                     .ok_or(AddUtxoError::UnknownUtxo(op))?;
                 Ok(WeightedUtxo {
-                    satisfaction_weight: self
-                        .wallet
-                        .satisfaction_weight(output.keychain, self.params.shrincs_sig_size),
+                    satisfaction_weight: self.wallet.satisfaction_weight(
+                        output.keychain,
+                        self.params.shrincs_sig_size,
+                        self.params.p2mr_ecc_spend,
+                    ),
                     utxo: Utxo::Local(output),
                 })
             })
@@ -737,8 +740,38 @@ impl<'a, Cs> TxBuilder<'a, Cs> {
         self.params.shrincs_sig_size = Some(size);
         for weighted in &mut self.params.utxos {
             if let Utxo::Local(output) = &weighted.utxo {
-                weighted.satisfaction_weight =
-                    self.wallet.satisfaction_weight(output.keychain, Some(size));
+                weighted.satisfaction_weight = self.wallet.satisfaction_weight(
+                    output.keychain,
+                    Some(size),
+                    self.params.p2mr_ecc_spend,
+                );
+            }
+        }
+        self
+    }
+
+    /// Estimate the weight of Pay-to-Merkle-Root inputs for a spend through a leaf of the ECC
+    /// leaf version, signed with P-521 keys (see the [`p2mr`](crate::p2mr) module).
+    ///
+    /// By default the wallet assumes the most expensive leaf of the script tree, which is one of
+    /// the PQC leaf version with its much larger signatures, and the transaction would overpay
+    /// its fee several times over. Outputs without a leaf made only of P-521 keys are not
+    /// affected.
+    ///
+    /// If the input ends up being spent through another leaf, the transaction is still valid but
+    /// pays a lower fee rate than requested.
+    ///
+    /// This also applies to UTXOs already added with [`TxBuilder::add_utxo`] and to the original
+    /// inputs of a transaction being fee-bumped.
+    pub fn p2mr_ecc_spend(&mut self) -> &mut Self {
+        self.params.p2mr_ecc_spend = true;
+        for weighted in &mut self.params.utxos {
+            if let Utxo::Local(output) = &weighted.utxo {
+                weighted.satisfaction_weight = self.wallet.satisfaction_weight(
+                    output.keychain,
+                    self.params.shrincs_sig_size,
+                    true,
+                );
             }
         }
         self

@@ -91,7 +91,7 @@ pub use miniscript::descriptor::mux::{
 };
 pub use miniscript::descriptor::{MuxKey, MuxLeaf, ShrincsPk};
 
-mod sighash;
+pub(crate) mod sighash;
 mod signer;
 pub mod state;
 mod verify;

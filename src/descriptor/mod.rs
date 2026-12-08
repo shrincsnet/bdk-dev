@@ -411,8 +411,10 @@ impl DescriptorMeta for ExtendedDescriptor {
         )
     }
 
+    // A Pay-to-Merkle-Root output is spent like a taproot script path: the signature message
+    // commits to every spent output, so a signer needs no previous transaction.
     fn is_taproot(&self) -> bool {
-        self.desc_type() == DescriptorType::Tr
+        matches!(self.desc_type(), DescriptorType::Tr | DescriptorType::Mr)
     }
 
     fn get_extended_keys(&self) -> Vec<DescriptorXKey<Xpub>> {
@@ -569,6 +571,7 @@ impl DescriptorMeta for ExtendedDescriptor {
             | DescriptorType::Wpkh
             | DescriptorType::ShWpkh
             | DescriptorType::Tr
+            | DescriptorType::Mr
                 if utxo.is_some()
                     && descriptor.script_pubkey() == utxo.as_ref().unwrap().script_pubkey =>
             {

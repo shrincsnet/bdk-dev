@@ -1561,7 +1561,7 @@ impl Wallet {
                             .cloned()
                             .ok_or(BuildFeeBumpError::TransactionNotFound(outpoint.txid))?;
                         Ok(WeightedUtxo {
-                            satisfaction_weight: self.satisfaction_weight(keychain, None),
+                            satisfaction_weight: self.satisfaction_weight(keychain, None, false),
                             utxo: Utxo::Local(LocalOutput {
                                 outpoint,
                                 txout,
@@ -1739,9 +1739,10 @@ impl Wallet {
                                 .ok_or(IndexOutOfBoundsError::new(n, length))?;
                             let mut original = mem::take(psbt_input);
                             // The SHRINCS signatures are now in the witness.
-                            original
-                                .proprietary
-                                .retain(|key, _| key.prefix != crate::shrincs::PSBT_SHRINCS_PREFIX);
+                            original.proprietary.retain(|key, _| {
+                                key.prefix != crate::shrincs::PSBT_SHRINCS_PREFIX
+                                    && key.prefix != crate::p2mr::PSBT_P2MR_PREFIX
+                            });
                             let final_script_sig =
                                 (!tmp_input.script_sig.is_empty()).then_some(tmp_input.script_sig);
                             let final_script_witness =
@@ -1790,8 +1791,18 @@ impl Wallet {
         &self,
         keychain: KeychainKind,
         shrincs_sig_size: Option<usize>,
+        p2mr_ecc_spend: bool,
     ) -> Weight {
         let descriptor = self.public_descriptor(keychain);
+        // A Pay-to-Merkle-Root output which is going to be spent through a leaf of the ECC leaf
+        // version: the weight of the cheapest leaf made of P-521 keys, if there is one.
+        if let (true, miniscript::Descriptor::Mr(mr)) = (p2mr_ecc_spend, descriptor) {
+            if let Some(weight) =
+                mr.weight_to_satisfy_with_keys(0, |key| matches!(key, crate::p2mr::MrKey::P521(..)))
+            {
+                return weight;
+            }
+        }
         match shrincs_sig_size {
             Some(size) => descriptor.max_weight_to_satisfy_with_shrincs_sig_size(size),
             None => descriptor.max_weight_to_satisfy(),
@@ -1924,8 +1935,11 @@ impl Wallet {
                     params.bumping_fee.is_none() || local_output.chain_position.is_confirmed()
                 })
                 .map(|utxo| WeightedUtxo {
-                    satisfaction_weight: self
-                        .satisfaction_weight(utxo.keychain, params.shrincs_sig_size),
+                    satisfaction_weight: self.satisfaction_weight(
+                        utxo.keychain,
+                        params.shrincs_sig_size,
+                        params.p2mr_ecc_spend,
+                    ),
                     utxo: Utxo::Local(utxo),
                 })
                 .collect()
