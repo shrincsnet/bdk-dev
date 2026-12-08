@@ -7,8 +7,8 @@
 //!
 //! A SHRINCS key has two signing paths under one 48-byte public key:
 //!
-//! * a **stateful** path (FXMSS, a tree of WOTS+C one-time signatures) producing compact
-//!   signatures of 548 bytes and up, which requires a state counter that is **never** reused;
+//! * a **stateful** path (FXMSS, a tree of WOTS+C one-time signatures) producing compact signatures
+//!   of 548 bytes and up, which requires a state counter that is **never** reused;
 //! * a **stateless** path (SLH-DSA under a non-standard parameter set) producing 5777-byte
 //!   signatures, which needs no state.
 //!

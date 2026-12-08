@@ -12,8 +12,8 @@
 //!
 //! # Experimental: do not use with real funds
 //!
-//! * Both BIPs are drafts, and SHRINCS has no published security proof. Everything here can
-//!   change incompatibly.
+//! * Both BIPs are drafts, and SHRINCS has no published security proof. Everything here can change
+//!   incompatibly.
 //! * **No network enforces leaf version `0xc2`.** Under today's consensus rules an unknown leaf
 //!   version makes the script path spendable by anyone who knows the script, and spends from
 //!   unknown leaf versions are non-standard, so they are not relayed. Outputs created with these

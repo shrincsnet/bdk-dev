@@ -11,8 +11,8 @@
 //! * [`StateStore::reserve`] must make the consumption of the returned counter durable _before_ it
 //!   returns ("store, then sign"), and must never return the same counter twice for a key.
 //! * A key has state only if it was explicitly [registered](StateStore::register) when it was
-//!   generated. A key the store does not know, for example one restored from a seed backup, has
-//!   no state and must sign statelessly.
+//!   generated. A key the store does not know, for example one restored from a seed backup, has no
+//!   state and must sign statelessly.
 //! * State must not be backed up, restored, copied between devices, or rolled back.
 //!
 //! [`MemoryStateStore`] is for tests and for keys which live no longer than the process.

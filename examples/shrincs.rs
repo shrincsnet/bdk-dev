@@ -69,8 +69,8 @@ fn main() -> anyhow::Result<()> {
     }
     println!("balance:    {}", wallet.balance().total());
 
-    // 4. Build a transaction, telling the wallet how large the signatures of the two inputs will
-    //    be so that it pays the right fee.
+    // 4. Build a transaction, telling the wallet how large the signatures of the two inputs will be
+    //    so that it pays the right fee.
     let fee_rate = FeeRate::from_sat_per_vb(2).expect("valid fee rate");
     let recipient = wallet
         .peek_address(KeychainKind::External, 5)
@@ -84,8 +84,8 @@ fn main() -> anyhow::Result<()> {
         .shrincs_signature_size(signature_size);
     let mut psbt = builder.finish()?;
 
-    // 5. Sign with SHRINCS. Each signature consumes a state counter, which the store records
-    //    before the signature is made.
+    // 5. Sign with SHRINCS. Each signature consumes a state counter, which the store records before
+    //    the signature is made.
     for signed in signer.sign_psbt(&mut psbt, &secp)? {
         println!(
             "input {}: {} byte signature, {:?}",
@@ -111,8 +111,8 @@ fn main() -> anyhow::Result<()> {
         (fee / tx.weight()).to_sat_per_kwu()
     );
 
-    // 7. A signer without state, for example after restoring the wallet from its seed, still
-    //    signs: with the stateless fallback.
+    // 7. A signer without state, for example after restoring the wallet from its seed, still signs:
+    //    with the stateless fallback.
     let (secret_key, _) = shrincs::scheme::keygen(&seed, Structure::unbalanced(16))?;
     let restored = ShrincsSigner::stateless(secret_key);
     println!(
