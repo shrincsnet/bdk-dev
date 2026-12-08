@@ -111,6 +111,53 @@ println!("Next receive address: {}", address_info.address);
 Ok::<_, anyhow::Error>(())
 ```
 
+## Pay-to-Merkle-Root with SHRINCS and P-521 (experimental)
+
+This branch (`feat/p2mr`) can receive to and spend from Pay-to-Merkle-Root outputs ([BIP 360],
+witness version 2) as the prototype node of [shrincsnet/bitcoin-dev] enforces them on its test
+network: a script tree with no key path and no secp256k1, whose leaves take [SHRINCS] keys, hybrid
+SHRINCS + P-521 keys (the PQC leaf version `0xc2`) or P-521 keys (the ECC leaf version `0xc4`).
+See the [`p2mr`] module documentation, `tests/p2mr.rs` and `examples/p2mr_signet.rs`.
+
+```text
+mr({pk_mr(shrincs(<96 hex>)),pk_mr(p521(<132 hex>))})             SHRINCS, or P-521 while it holds
+mr({pk_mr(hybrid(<96 hex>,<132 hex>)),pk_mr(p521(<132 hex>))})    SHRINCS and P-521 together, or P-521
+```
+
+* BIP 340 style Schnorr signatures over P-521 are in the `bdk_p521` crate (`crates/p521`),
+  checked against the test vectors of the node.
+* `mr()` descriptors come from the [fork of rust-miniscript] (branch `p2mr`).
+* None of these keys can be derived from an extended public key, so such a wallet has **one
+  address**: create it with `Wallet::create_single`. Change returns to that address.
+* **A script tree of a single leaf is spendable by anyone**, so a descriptor has two leaves or
+  more.
+* The wallet holds no keys. `p2mr::sign_p521` signs PSBTs through leaves of the ECC leaf version,
+  `p2mr::sign_pqc` through leaves of the PQC leaf version with a `shrincs::ShrincsSigner`.
+  `TxBuilder::p2mr_ecc_spend` and `TxBuilder::shrincs_signature_size` tell the wallet which
+  witness to estimate the fee for; by default it assumes the largest one, about 6 kWU.
+* `p2mr::verify_finalized_psbt_input` checks a spend against the rules of the node.
+
+To try it against a signet which runs that node, through its Electrum server:
+
+```shell
+cargo test --test p2mr
+export ELECTRUM_URL=tcp://<host>:50001
+cargo run --release --example p2mr_signet -- --dir ./p2mr-signet init
+cargo run --release --example p2mr_signet -- --dir ./p2mr-signet spend --leaf ecc <ADDRESS> <SATS>
+cargo run --release --example p2mr_signet -- --dir ./p2mr-signet spend --leaf pqc <ADDRESS> <SATS>
+```
+
+**Do not use this with real funds.** Outside such a test network a witness program of version 2
+is spendable by anyone. The taproot based descriptors of the next section are still here, but no
+network enforces their leaf version.
+
+A project which depends on this branch needs the `miniscript` patch of the next section, with the
+branches `feat/p2mr` and `p2mr`.
+
+[BIP 360]: https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki
+[shrincsnet/bitcoin-dev]: https://github.com/shrincsnet/bitcoin-dev/blob/26-12-08-p2mr-shrincs-p521/doc/p2mr-pqc.md
+[`p2mr`]: https://docs.rs/bdk_wallet/latest/bdk_wallet/p2mr/index.html
+
 ## SHRINCS post-quantum spending paths (experimental)
 
 This fork can receive to and spend from taproot outputs which have a [SHRINCS] spending path: a
@@ -158,7 +205,7 @@ cargo test --test shrincs
 ```
 
 [SHRINCS]: https://github.com/SHRINCS/shrincs-bip
-[fork of rust-miniscript]: https://github.com/shrincsnet/rust-miniscript-dev/tree/shrincs
+[fork of rust-miniscript]: https://github.com/shrincsnet/rust-miniscript-dev/tree/p2mr
 [`shrincs`]: https://docs.rs/bdk_wallet/latest/bdk_wallet/shrincs/index.html
 
 ## Security Policy
