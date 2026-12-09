@@ -190,10 +190,10 @@ this branch must repeat the `miniscript` patch in its own `Cargo.toml`:
 
 ```toml
 [dependencies]
-bdk_wallet = { git = "https://github.com/shrincsnet/bdk-dev", branch = "feat/shrincs" }
+bdk_wallet = { git = "https://github.com/shrincsnet/bdk-dev", branch = "feat/p2mr" }
 
 [patch.crates-io]
-miniscript = { git = "https://github.com/shrincsnet/rust-miniscript-dev", branch = "shrincs" }
+miniscript = { git = "https://github.com/shrincsnet/rust-miniscript-dev", branch = "p2mr" }
 ```
 
 Without the patch the build fails, because the released `miniscript` has no `pk_mux`,
