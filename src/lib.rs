@@ -33,8 +33,8 @@ pub extern crate serde_json;
 
 pub mod descriptor;
 pub mod keys;
-pub mod psbt;
 pub mod p2mr;
+pub mod psbt;
 pub mod shrincs;
 #[cfg(feature = "test-utils")]
 pub mod test_utils;
