@@ -751,12 +751,13 @@ impl<'a, Cs> TxBuilder<'a, Cs> {
     }
 
     /// Estimate the weight of Pay-to-Merkle-Root inputs for a spend through a leaf of the ECC
-    /// leaf version, signed with P-521 keys (see the [`p2mr`](crate::p2mr) module).
+    /// leaf version, signed with P-521 keys or with hybrid P-521 and secp256k1 keys (see the
+    /// [`p2mr`](crate::p2mr) module).
     ///
     /// By default the wallet assumes the most expensive leaf of the script tree, which is one of
     /// the PQC leaf version with its much larger signatures, and the transaction would overpay
-    /// its fee several times over. Outputs without a leaf made only of P-521 keys are not
-    /// affected.
+    /// its fee several times over. With this, it assumes the cheapest leaf of the ECC leaf
+    /// version. Outputs without such a leaf are not affected.
     ///
     /// If the input ends up being spent through another leaf, the transaction is still valid but
     /// pays a lower fee rate than requested.

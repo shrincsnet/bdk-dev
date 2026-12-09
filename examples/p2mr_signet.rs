@@ -14,11 +14,17 @@
 //! default the address has two leaves, `pk_mr(shrincs(S))` and `pk_mr(p521(P))`; with `--hybrid`
 //! the first one is `pk_mr(hybrid(S,P))`, which takes a signature of each key.
 //!
-//! `spend --leaf ecc` signs with the P-521 key alone, through the leaf of the ECC leaf version.
-//! `spend --leaf pqc` signs through the leaf of the PQC leaf version: with the SHRINCS key, and
-//! with the P-521 key too if the wallet is a hybrid one. The change returns to the same address.
+//! With `--secp256k1`, `init` makes a secp256k1 key too, and every leaf with a P-521 key gets it
+//! as well: the ECC leaf is `pk_mr(p521(P,X))`, a hybrid key of the ECC leaf version which takes
+//! a BIP 340 signature and a P-521 signature, and with `--hybrid` the PQC leaf is
+//! `pk_mr(hybrid(S,P,X))`, which takes a signature of each of the three keys.
 //!
-//! `<dir>` holds the seeds of both keys and the SHRINCS signing state. Never copy or restore it.
+//! `spend --leaf ecc` signs through the leaf of the ECC leaf version, with the P-521 key (and the
+//! secp256k1 key, if there is one). `spend --leaf pqc` signs through the leaf of the PQC leaf
+//! version: with the SHRINCS key, and with the other keys too if the wallet is a hybrid one. The
+//! change returns to the same address.
+//!
+//! `<dir>` holds the seeds of the keys and the SHRINCS signing state. Never copy or restore it.
 
 #![allow(clippy::print_stdout)]
 
@@ -30,6 +36,7 @@ use anyhow::{Context, bail, ensure};
 use bdk_electrum::{BdkElectrumClient, electrum_client};
 use bdk_wallet::bitcoin::consensus::encode::serialize_hex;
 use bdk_wallet::bitcoin::secp256k1::rand::{RngCore, thread_rng};
+use bdk_wallet::bitcoin::secp256k1::{Keypair, Secp256k1};
 use bdk_wallet::bitcoin::{Address, Amount, FeeRate, Network};
 use bdk_wallet::p2mr::{self, MrLeafVersion, p521};
 use bdk_wallet::shrincs::{self, FileStateStore, ShrincsSigner, Structure};
@@ -56,7 +63,7 @@ struct Args {
 
 #[derive(Clone, Copy, ValueEnum)]
 enum Leaf {
-    /// The leaf of the ECC leaf version: a P-521 signature.
+    /// The leaf of the ECC leaf version: a P-521 signature, or a P-521 and secp256k1 one.
     Ecc,
     /// The leaf of the PQC leaf version: a SHRINCS signature, or a hybrid one.
     Pqc,
@@ -69,6 +76,10 @@ enum Command {
         /// Make the PQC leaf a hybrid one, which takes a SHRINCS and a P-521 signature.
         #[clap(long)]
         hybrid: bool,
+        /// Add a secp256k1 key to every key with a P-521 key: the ECC leaf takes a BIP 340
+        /// signature too, and so does the PQC leaf if it is a hybrid one.
+        #[clap(long)]
+        secp256k1: bool,
     },
     /// Sync, and print the address, balance and coins.
     Status,
@@ -89,6 +100,8 @@ struct Stored {
     shrincs_seed: [u8; 48],
     p521_seed: [u8; 32],
     hybrid: bool,
+    /// The secret key of the secp256k1 key, if the wallet has one.
+    secp256k1_secret: Option<[u8; 32]>,
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -118,6 +131,8 @@ impl Stored {
             shrincs_seed: unhex(next()?)?,
             p521_seed: unhex(next()?)?,
             hybrid: next()? == "hybrid",
+            // Absent from the files of wallets without a secp256k1 key.
+            secp256k1_secret: lines.next().map(unhex).transpose()?,
         })
     }
 
@@ -135,6 +150,9 @@ impl Stored {
             hex(&self.p521_seed),
             if self.hybrid { "hybrid" } else { "plain" }
         )?;
+        if let Some(secret) = &self.secp256k1_secret {
+            writeln!(file, "{}", hex(secret))?;
+        }
         Ok(())
     }
 
@@ -142,13 +160,25 @@ impl Stored {
         p521::SecretKey::from_seed(&self.p521_seed)
     }
 
-    fn descriptor(&self, shrincs: &shrincs::PublicKey) -> String {
+    fn secp256k1_key(&self) -> anyhow::Result<Option<Keypair>> {
+        self.secp256k1_secret
+            .map(|secret| Ok(Keypair::from_seckey_slice(&Secp256k1::new(), &secret)?))
+            .transpose()
+    }
+
+    fn descriptor(&self, shrincs: &shrincs::PublicKey) -> anyhow::Result<String> {
         let p521 = self.p521_key().public_key();
-        if self.hybrid {
-            p2mr::hybrid_and_ecc_descriptor(shrincs, &p521)
-        } else {
-            p2mr::pqc_and_ecc_descriptor(shrincs, &p521)
-        }
+        let secp256k1 = self.secp256k1_key()?.map(|key| key.x_only_public_key().0);
+        Ok(match (self.hybrid, secp256k1) {
+            (false, None) => p2mr::pqc_and_ecc_descriptor(shrincs, &p521),
+            (true, None) => p2mr::hybrid_and_ecc_descriptor(shrincs, &p521),
+            (false, Some(secp256k1)) => {
+                p2mr::pqc_and_ecc_secp256k1_descriptor(shrincs, &p521, &secp256k1)
+            }
+            (true, Some(secp256k1)) => {
+                p2mr::hybrid_secp256k1_and_ecc_descriptor(shrincs, &p521, &secp256k1)
+            }
+        })
     }
 }
 
@@ -157,7 +187,7 @@ fn open_wallet(
     shrincs: &shrincs::PublicKey,
     network: Network,
 ) -> anyhow::Result<Wallet> {
-    Ok(Wallet::create_single(stored.descriptor(shrincs))
+    Ok(Wallet::create_single(stored.descriptor(shrincs)?)
         .network(network)
         .create_wallet_no_persist()?)
 }
@@ -186,7 +216,7 @@ fn main() -> anyhow::Result<()> {
     let args = Args::parse();
     let state_dir = args.dir.join("shrincs-state");
 
-    if let Command::Init { hybrid } = args.command {
+    if let Command::Init { hybrid, secp256k1 } = args.command {
         fs::create_dir_all(&args.dir)?;
         ensure!(
             !Stored::path(&args.dir).exists(),
@@ -196,9 +226,14 @@ fn main() -> anyhow::Result<()> {
             shrincs_seed: [0; 48],
             p521_seed: [0; 32],
             hybrid,
+            secp256k1_secret: None,
         };
         thread_rng().fill_bytes(&mut stored.shrincs_seed);
         thread_rng().fill_bytes(&mut stored.p521_seed);
+        if secp256k1 {
+            let (secret, _) = Secp256k1::new().generate_keypair(&mut thread_rng());
+            stored.secp256k1_secret = Some(secret.secret_bytes());
+        }
         stored.save(&args.dir)?;
         // Registering the key is what entitles it to compact, stateful signatures. It happens
         // exactly once, here, when the key is generated.
@@ -233,6 +268,7 @@ fn main() -> anyhow::Result<()> {
             let fee_rate = FeeRate::from_sat_per_vb(fee_rate).context("fee rate too high")?;
             let mut signer = ShrincsSigner::new(secret_key, FileStateStore::open(&state_dir)?);
             let p521_key = stored.p521_key();
+            let secp256k1_key = stored.secp256k1_key()?;
 
             let inputs = wallet_inputs_upper_bound(&wallet);
             let mut builder = wallet.build_tx();
@@ -249,10 +285,15 @@ fn main() -> anyhow::Result<()> {
             let mut psbt = builder.finish()?;
 
             let signed = match leaf {
-                Leaf::Ecc => p2mr::sign_p521(&mut psbt, &p521_key, &random_aux())?,
-                Leaf::Pqc => {
-                    p2mr::sign_pqc(&mut psbt, &mut signer, stored.hybrid.then_some(&p521_key))?
+                Leaf::Ecc => {
+                    p2mr::sign_p521(&mut psbt, &p521_key, secp256k1_key.as_ref(), &random_aux())?
                 }
+                Leaf::Pqc => p2mr::sign_pqc(
+                    &mut psbt,
+                    &mut signer,
+                    stored.hybrid.then_some(&p521_key),
+                    secp256k1_key.as_ref().filter(|_| stored.hybrid),
+                )?,
             };
             ensure!(!signed.is_empty(), "no leaf of the inputs has these keys");
             for signature in &signed {

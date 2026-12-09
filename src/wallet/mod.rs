@@ -1795,11 +1795,12 @@ impl Wallet {
     ) -> Weight {
         let descriptor = self.public_descriptor(keychain);
         // A Pay-to-Merkle-Root output which is going to be spent through a leaf of the ECC leaf
-        // version: the weight of the cheapest leaf made of P-521 keys, if there is one.
+        // version: the weight of the cheapest such leaf, of P-521 keys or of P-521 and secp256k1
+        // keys, if there is one.
         if let (true, miniscript::Descriptor::Mr(mr)) = (p2mr_ecc_spend, descriptor) {
-            if let Some(weight) =
-                mr.weight_to_satisfy_with_keys(0, |key| matches!(key, crate::p2mr::MrKey::P521(..)))
-            {
+            if let Some(weight) = mr.weight_to_satisfy_with_keys(0, |key| {
+                key.leaf_version() == crate::p2mr::MrLeafVersion::Ecc
+            }) {
                 return weight;
             }
         }

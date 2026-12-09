@@ -111,18 +111,28 @@ println!("Next receive address: {}", address_info.address);
 Ok::<_, anyhow::Error>(())
 ```
 
-## Pay-to-Merkle-Root with SHRINCS and P-521 (experimental)
+## Pay-to-Merkle-Root with SHRINCS, P-521 and secp256k1 (experimental)
 
-This branch (`feat/p2mr`) can receive to and spend from Pay-to-Merkle-Root outputs ([BIP 360],
-witness version 2) as the prototype node of [shrincsnet/bitcoin-dev] enforces them on its test
-network: a script tree with no key path and no secp256k1, whose leaves take [SHRINCS] keys, hybrid
-SHRINCS + P-521 keys (the PQC leaf version `0xc2`) or P-521 keys (the ECC leaf version `0xc4`).
-See the [`p2mr`] module documentation, `tests/p2mr.rs` and `examples/p2mr_signet.rs`.
+This branch (`feat/p2mr`) can receive to and spend from Pay-to-Merkle-Root
+outputs ([BIP 360], witness version 2) as the prototype node of [shrincsnet/bitcoin-dev] enforces
+them on its test network: a script tree with no key path, whose leaves take, in the PQC leaf
+version `0xc2`, [SHRINCS] keys (key type `0x01`), hybrid SHRINCS + P-521 keys (`0x03`) or hybrid
+SHRINCS + P-521 + secp256k1 keys (`0x07`), and in the ECC leaf version `0xc4`, P-521 keys (66
+bytes) or hybrid P-521 + secp256k1 keys (98 bytes). secp256k1 is only ever a part of a hybrid
+key. See the [`p2mr`] module documentation, `tests/p2mr.rs` and `examples/p2mr_signet.rs`.
 
 ```text
-mr({pk_mr(shrincs(<96 hex>)),pk_mr(p521(<132 hex>))})             SHRINCS, or P-521 while it holds
-mr({pk_mr(hybrid(<96 hex>,<132 hex>)),pk_mr(p521(<132 hex>))})    SHRINCS and P-521 together, or P-521
+mr({pk_mr(shrincs(S)),pk_mr(p521(P))})          SHRINCS, or P-521 while it holds
+mr({pk_mr(hybrid(S,P)),pk_mr(p521(P))})         SHRINCS and P-521 together, or P-521
+mr({pk_mr(shrincs(S)),pk_mr(p521(P,X))})        SHRINCS, or P-521 and secp256k1 together
+mr({pk_mr(hybrid(S,P,X)),pk_mr(p521(P,X))})     all three together, or P-521 and secp256k1
+
+S: SHRINCS key, 96 hex   P: x-only P-521 key, 132 hex   X: x-only secp256k1 key, 64 hex
 ```
+
+The signature of a hybrid key is the signature of each of its schemes, weakest first
+(secp256k1, P-521, SHRINCS), and each signs the signature message followed by the signatures
+before it, so that breaking a weaker scheme does not let anyone replace its part.
 
 * BIP 340 style Schnorr signatures over P-521 are in the `bdk_p521` crate (`crates/p521`),
   checked against the test vectors of the node.
@@ -132,17 +142,22 @@ mr({pk_mr(hybrid(<96 hex>,<132 hex>)),pk_mr(p521(<132 hex>))})    SHRINCS and P-
 * **A script tree of a single leaf is spendable by anyone**, so a descriptor has two leaves or
   more.
 * The wallet holds no keys. `p2mr::sign_p521` signs PSBTs through leaves of the ECC leaf version,
-  `p2mr::sign_pqc` through leaves of the PQC leaf version with a `shrincs::ShrincsSigner`.
+  `p2mr::sign_pqc` through leaves of the PQC leaf version with a `shrincs::ShrincsSigner`. Both
+  take the secret keys of the other schemes of hybrid keys (a P-521 key, a secp256k1 `Keypair`),
+  and sign for a hybrid key only when they have all of its secret keys.
   `TxBuilder::p2mr_ecc_spend` and `TxBuilder::shrincs_signature_size` tell the wallet which
   witness to estimate the fee for; by default it assumes the largest one, about 6 kWU.
-* `p2mr::verify_finalized_psbt_input` checks a spend against the rules of the node.
+* `p2mr::verify_finalized_psbt_input` checks a spend against the rules of the node, and says
+  which part of a hybrid signature fails. `tests/p2mr_vectors.rs` checks the secp256k1 hybrid
+  key types against the node's test vectors, and `tests/p2mr_regtest.rs` (ignored by default)
+  spends them through a regtest node of the prototype, before and after the Tripwire.
 
 To try it against a signet which runs that node, through its Electrum server:
 
 ```shell
 cargo test --test p2mr
 export ELECTRUM_URL=tcp://<host>:50001
-cargo run --release --example p2mr_signet -- --dir ./p2mr-signet init
+cargo run --release --example p2mr_signet -- --dir ./p2mr-signet init [--hybrid] [--secp256k1]
 cargo run --release --example p2mr_signet -- --dir ./p2mr-signet spend --leaf ecc <ADDRESS> <SATS>
 cargo run --release --example p2mr_signet -- --dir ./p2mr-signet spend --leaf pqc <ADDRESS> <SATS>
 ```
