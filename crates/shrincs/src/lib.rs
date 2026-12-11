@@ -137,8 +137,8 @@ pub enum Shape {
 
 /// The structure of a key's stateful FXMSS tree: a [`Shape`] and a depth.
 ///
-/// A tree of depth zero has no usable stateful leaf. The specification rejects it, so [`keygen`] and
-/// [`sign`] return [`Error::InvalidFxmssStructure`] for one.
+/// A tree of depth zero has no usable stateful leaf. The specification rejects it, so [`keygen`]
+/// and [`sign`] return [`Error::InvalidFxmssStructure`] for one.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub struct Structure {
     shape: Shape,

@@ -3,9 +3,9 @@
 //! (`SHRINCS/shrincs-bip` at `4a01ad55578d83931ffa4b29f6a8931691725a12`, `vectors/*.csv.fp`).
 //!
 //! Upstream publishes only the fingerprints of `keygen.csv` and `signatures_valid.csv`; the files
-//! themselves are produced by `tools/gen_test_vectors.py` from the inputs replicated below. Matching a
-//! fingerprint therefore proves that every key and signature in the file is identical to the one
-//! computed by the normative Python reference.
+//! themselves are produced by `tools/gen_test_vectors.py` from the inputs replicated below.
+//! Matching a fingerprint therefore proves that every key and signature in the file is identical to
+//! the one computed by the normative Python reference.
 
 use bdk_shrincs::{keygen_with_limit, sign, verify, SecretKey, Structure};
 use hashes::{sha256, Hash};
