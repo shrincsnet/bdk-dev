@@ -1,20 +1,20 @@
 //! Reproduces the upstream SHRINCS test vector files byte-for-byte and checks them against the
 //! SHA-256 fingerprints committed in the specification repository
-//! (`SHRINCS/shrincs-bip` at `ab78e53e09736576adc53a76a0e6aa0efbc8b6b7`, `test_vectors/*.csv.fp`).
+//! (`SHRINCS/shrincs-bip` at `4a01ad55578d83931ffa4b29f6a8931691725a12`, `vectors/*.csv.fp`).
 //!
 //! Upstream publishes only the fingerprints of `keygen.csv` and `signatures_valid.csv`; the files
-//! themselves are produced by `gen_test_vectors.py` from the inputs replicated below. Matching a
+//! themselves are produced by `tools/gen_test_vectors.py` from the inputs replicated below. Matching a
 //! fingerprint therefore proves that every key and signature in the file is identical to the one
 //! computed by the normative Python reference.
 
 use bdk_shrincs::{keygen_with_limit, sign, verify, SecretKey, Structure};
 use hashes::{sha256, Hash};
 
-/// `test_vectors/keygen.csv.fp`
+/// `vectors/keygen.csv.fp`
 const KEYGEN_FINGERPRINT: &str = "bb95274a3fdcca72c7743fe0f4336827e62bab92f8a048320edacfc0548f672a";
-/// `test_vectors/signatures_valid.csv.fp`
+/// `vectors/signatures_valid.csv.fp`
 const SIGNATURES_VALID_FINGERPRINT: &str =
-    "25e48a0ead2232b13102fb3f91c4fc75ca3400160dc05c94cb48ffbdffa548c4";
+    "d63891b6bbc7076b8e7b2b7e8c8e6a8ed346d45f1b2f77c2d37f49a9e21c364a";
 
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{:02x}", b)).collect()
@@ -74,12 +74,17 @@ fn keygen_csv_matches_upstream_fingerprint() {
 fn signatures_valid_csv_matches_upstream_fingerprint() {
     const UXMSS_6: &str = "9808b8a20a3985fe718939c9346d8965d46620508f040f53774de8070795a061759a6b5e090187b5ec68cd47e03b7339b001fdf281e15e0cdf8f43c54ebc8a96000608aaad9493ab2c607c3c3addfa746b6b";
     const BXMSS_5: &str = "659f1db58b8e2d879fc3915ba778c93b62262cbc144bf4707d0705780ba2e2e8fd88bc133af444b91aa77bcd01bd27dda8750154f486a3e00a563d51d96729ad0105d5dab9e1d2e67006791e40f0a8e5f1a9";
+    const UXMSS_255: &str = "da5224d25101b32ec768fe5d206ec439c1fd6eedad5b4f07ead77a8a36b1158b18c9d2e2458f0582e6c6b00c8730d32e4f1e1570c8dba6513f40863fb1182bd000ff3f9abe47a311611b9c19528571e21f23";
     // (seckey, state_ctr), all with message "hello", an empty context and no extra randomness.
-    let inputs: [(&str, Option<u64>); 4] = [
+    let inputs: [(&str, Option<u64>); 6] = [
         (UXMSS_6, Some(0)),
         (UXMSS_6, Some(2)),
         (BXMSS_5, Some(22)),
         (UXMSS_6, None),
+        // Leaf index 1 at depth 65, beyond FXMSS_INDEX_BITS.
+        (UXMSS_255, Some(64)),
+        // Leaf index 1 at depth 255, the deepest leaf.
+        (UXMSS_255, Some(254)),
     ];
 
     let mut rows = vec![[

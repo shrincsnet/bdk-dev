@@ -51,12 +51,31 @@ fn structure_encoding_and_capacity() {
 }
 
 #[test]
+fn depth_zero_is_rejected() {
+    for structure in [Structure::unbalanced(0), Structure::balanced(0).unwrap()] {
+        assert!(matches!(
+            keygen(&seed(60), structure),
+            Err(Error::InvalidFxmssStructure)
+        ));
+        // A secret key carrying a depth-zero structure signs on neither path.
+        let (sk, _) = keygen(&seed(60), Structure::unbalanced(1)).unwrap();
+        let mut bytes = sk.to_bytes();
+        bytes[64..66].copy_from_slice(&structure.to_bytes());
+        let sk = SecretKey::from_bytes(bytes).unwrap();
+        for state_ctr in [None, Some(0)] {
+            assert_eq!(
+                sign(b"msg", b"", &sk, state_ctr, None),
+                Err(Error::InvalidFxmssStructure)
+            );
+        }
+    }
+}
+
+#[test]
 fn round_trip_all_counters() {
     for (i, structure) in [
-        Structure::unbalanced(0),
         Structure::unbalanced(1),
         Structure::unbalanced(6),
-        Structure::balanced(0).unwrap(),
         Structure::balanced(1).unwrap(),
         Structure::balanced(4).unwrap(),
     ]

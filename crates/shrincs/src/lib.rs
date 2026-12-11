@@ -2,7 +2,7 @@
 //!
 //! A Rust implementation of **SHRINCS** (_Shrunken SPHINCS_), the hash-based post-quantum
 //! signature scheme specified by the [draft SHRINCS BIP]. It is a transcription of the normative
-//! Python reference (`impl/shrincs.py`) at commit `ab78e53e09736576adc53a76a0e6aa0efbc8b6b7` and is
+//! Python reference (`impl/shrincs.py`) at commit `4a01ad55578d83931ffa4b29f6a8931691725a12` and is
 //! tested byte-for-byte against vectors produced by that reference.
 //!
 //! A SHRINCS key has two signing paths under one 48-byte public key:
@@ -93,8 +93,8 @@ const _: () = assert!(STATEFUL_SIGNATURE_SIZE_MAX == 4619);
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Error {
-    /// The FXMSS structure specifies an unknown shape or a balanced depth above
-    /// [`BXMSS_MAX_DEPTH`].
+    /// The FXMSS structure specifies an unknown shape, a balanced depth above
+    /// [`BXMSS_MAX_DEPTH`], or (in [`keygen`] and [`sign`]) a depth of zero.
     InvalidFxmssStructure,
     /// No WOTS+C grinding counter yielded the required sum (practically impossible).
     WotsCGrindExhausted,
@@ -137,7 +137,8 @@ pub enum Shape {
 
 /// The structure of a key's stateful FXMSS tree: a [`Shape`] and a depth.
 ///
-/// A tree of depth zero has no usable stateful leaf: such a key signs only on the stateless path.
+/// A tree of depth zero has no usable stateful leaf. The specification rejects it, so [`keygen`] and
+/// [`sign`] return [`Error::InvalidFxmssStructure`] for one.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub struct Structure {
     shape: Shape,
@@ -507,6 +508,10 @@ pub fn keygen_with_limit(
     structure: Structure,
     max_leaves: u64,
 ) -> Result<(SecretKey, PublicKey), Error> {
+    // A depth-zero tree has no usable leaf; the specification rejects it outright.
+    if structure.depth == 0 {
+        return Err(Error::InvalidFxmssStructure);
+    }
     check_tree_size(structure, max_leaves)?;
     let sk_seed: Node = seed[0..16].try_into().expect("16 bytes");
     let pk_seed: Node = seed[32..48].try_into().expect("16 bytes");
@@ -574,6 +579,10 @@ pub fn sign_with_limit(
     let sl_root = sk.part(48);
     let sf_root = sk.part(66);
     let structure = sk.structure();
+    // A depth-zero tree has no usable leaf; the specification rejects it outright, on both paths.
+    if structure.depth == 0 {
+        return Err(Error::InvalidFxmssStructure);
+    }
     let h = Hasher::new(&pk_seed);
 
     let Some((leaf_index, leaf_height)) = state_ctr.and_then(|c| structure.leaf_position(c)) else {

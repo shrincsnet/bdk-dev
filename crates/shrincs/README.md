@@ -43,7 +43,7 @@ counters from a backup, and sign statelessly (`None`) whenever the state is in d
 ## Conformance
 
 This crate transcribes the normative Python reference, `impl/shrincs.py`, at commit
-`ab78e53e09736576adc53a76a0e6aa0efbc8b6b7` of `SHRINCS/shrincs-bip`.
+`4a01ad55578d83931ffa4b29f6a8931691725a12` of `SHRINCS/shrincs-bip`.
 
 `tests/upstream_vectors.rs` regenerates the specification's two test vector files, `keygen.csv`
 and `signatures_valid.csv`, and checks them against the SHA-256 fingerprints committed upstream.
