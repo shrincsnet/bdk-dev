@@ -134,12 +134,15 @@ pub fn verify_mux_input<C: Verification>(
         .get(input_index)
         .ok_or(SighashError::MissingPrevout(input_index))?;
     let output_key = p2tr_output_key(&prevout.script_pubkey).ok_or(VerifyError::NotTaproot)?;
+    if !txin.script_sig.is_empty() {
+        return Err(VerifyError::NotMuxSpend);
+    }
 
     let items: Vec<&[u8]> = txin.witness.iter().collect();
     if items.len() < 2 {
         return Err(VerifyError::NotMuxSpend);
     }
-    if items[items.len() - 1].first() == Some(&TAPROOT_ANNEX_PREFIX) {
+    if items.len() >= 3 && items[items.len() - 1].first() == Some(&TAPROOT_ANNEX_PREFIX) {
         return Err(VerifyError::AnnexUnsupported);
     }
     let control_block =

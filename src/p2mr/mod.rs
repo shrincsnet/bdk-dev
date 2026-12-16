@@ -708,7 +708,7 @@ pub fn verify_p2mr_input(
     let prevout = prevouts
         .get(input_index)
         .ok_or(SighashError::MissingPrevout(input_index))?;
-    if !is_p2mr(&prevout.script_pubkey) {
+    if !is_p2mr(&prevout.script_pubkey) || !txin.script_sig.is_empty() {
         return Err(VerifyError::NotP2mr);
     }
 

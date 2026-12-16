@@ -546,3 +546,32 @@ fn seed_derivation_is_deterministic_and_path_dependent() {
     let signer = ShrincsSigner::stateless(sk);
     assert_eq!(signer.next_signature_sizes(2).unwrap(), vec![5777, 5777]);
 }
+
+#[test]
+fn verify_mux_rejects_non_empty_script_sig_and_two_item_annex_prefix() {
+    let secp = Secp256k1::new();
+    let mut signer =
+        ShrincsSigner::generate(&seed(12), Structure::unbalanced(4), MemoryStateStore::new())
+            .unwrap();
+    let mut wallet = fallback_wallet(&signer.public_key());
+    let mut psbt = build(&mut wallet, None, FeeRate::from_sat_per_vb(1).unwrap());
+    signer.sign_psbt(&mut psbt, &secp).unwrap();
+    assert!(wallet.finalize_psbt(&mut psbt).unwrap());
+
+    let prevouts = vec![psbt.inputs[0].witness_utxo.clone().unwrap()];
+    let mut tx = psbt.extract_tx_unchecked_fee_rate();
+    assert!(shrincs::verify_mux_input(&secp, &tx, 0, &prevouts).is_ok());
+
+    tx.input[0].script_sig = bdk_wallet::bitcoin::ScriptBuf::from_bytes(vec![0x51]);
+    assert_eq!(
+        shrincs::verify_mux_input(&secp, &tx, 0, &prevouts),
+        Err(VerifyError::NotMuxSpend)
+    );
+
+    tx.input[0].script_sig = bdk_wallet::bitcoin::ScriptBuf::new();
+    tx.input[0].witness = bdk_wallet::bitcoin::Witness::from_slice(&[vec![0x01], vec![0x50, 0x01]]);
+    assert_eq!(
+        shrincs::verify_mux_input(&secp, &tx, 0, &prevouts),
+        Err(VerifyError::NotMuxSpend)
+    );
+}

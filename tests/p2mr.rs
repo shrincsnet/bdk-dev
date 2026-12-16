@@ -949,4 +949,12 @@ fn checksigadd_multisig_with_secp256k1_hybrid_keys() {
     assert_eq!(witness.nth(0).unwrap().len(), 196);
     assert_eq!(witness.nth(1).unwrap().len(), 132);
     assert!(witness.nth(2).unwrap().is_empty());
+
+    let prevouts = vec![psbt.inputs[0].witness_utxo.clone().unwrap()];
+    let mut tx = psbt.extract_tx_unchecked_fee_rate();
+    tx.input[0].script_sig = bdk_wallet::bitcoin::ScriptBuf::from_bytes(vec![0x51]);
+    assert_eq!(
+        p2mr::verify_p2mr_input(&tx, 0, &prevouts),
+        Err(p2mr::VerifyError::NotP2mr)
+    );
 }
