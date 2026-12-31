@@ -1,0 +1,18 @@
+[package]
+name = "bdk_wayscript"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85.0"
+license = "MIT OR Apache-2.0"
+description = "Waystone outputs and Wayscript keys, signatures and spends (draft BIPs), in witness version 3 as on SHRINCSnet"
+repository = "https://github.com/bitcoindevkit/bdk_wallet"
+keywords = ["bitcoin", "post-quantum", "waystone", "schnorr", "shrincs"]
+readme = "README.md"
+
+[dependencies]
+bdk_shrincs = { path = "../shrincs", version = "0.1.0" }
+bitcoin = "0.32.8"
+p521 = { version = "0.13.3", default-features = false, features = ["arithmetic"] }
+
+[dev-dependencies]
+serde_json = "1"

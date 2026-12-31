@@ -102,7 +102,7 @@ required-features = ["bdk-tx"]
 
 
 [workspace]
-members = [".", "crates/shrincs", "crates/p521"]
+members = [".", "crates/shrincs", "crates/p521", "crates/wayscript"]
 
 # SHRINCS and Pay-to-Merkle-Root support needs descriptor-level support for `mr()` descriptors and
 # for tapscript leaf version 0xc2, which lives in a fork of rust-miniscript 12.x (branch `p2mr`).

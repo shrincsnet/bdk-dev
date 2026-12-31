@@ -111,6 +111,13 @@ println!("Next receive address: {}", address_info.address);
 Ok::<_, anyhow::Error>(())
 ```
 
+## Waystone and Wayscript (experimental)
+
+[`crates/wayscript`](crates/wayscript) signs and checks spends of Waystone outputs with Wayscript
+leaves, in witness version 3, as SHRINCSnet enforces them from block 4800. It stands alone:
+`bdk_wallet` and its descriptors do not know these outputs. The section below is about an earlier
+design in witness version 2, which SHRINCSnet no longer enforces.
+
 ## Pay-to-Merkle-Root with SHRINCS, P-521 and secp256k1 (experimental)
 
 This branch (`feat/p2mr`) can receive to and spend from Pay-to-Merkle-Root
